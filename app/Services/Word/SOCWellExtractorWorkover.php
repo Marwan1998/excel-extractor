@@ -134,10 +134,6 @@ class SOCWellExtractorWorkover
             }
         }
 
-        Log::debug('DOCX extraction completed', [
-            'records_count' => count($records)
-        ]);
-
         return $records;
     }
 

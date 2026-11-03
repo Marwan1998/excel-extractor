@@ -14,6 +14,8 @@ class WorkbookDataQualityChecker
 {
     use ResolvesWorkbookPath;
 
+    public const GROUPS = ['basic', 'duplicates', 'integrity', 'history', 'trends', 'summary'];
+
     private const COLUMNS = [
         'drilling' => [
             'company' => 'A',
@@ -42,9 +44,15 @@ class WorkbookDataQualityChecker
     private array $lengthBands = [];
     private array $missingRecords = [];
     private array $missingCounts = [];
+    private array $checks = [];
     private int $maxWellNameLength = 15;
 
-    public function check(array $types, int $maxWellNameLength = 15, bool $includeMissing = false): array
+    public function check(
+        array $types,
+        int $maxWellNameLength = 15,
+        bool $includeMissing = false,
+        array $checks = self::GROUPS
+    ): array
     {
         $this->findings = [];
         $this->variants = [];
@@ -53,6 +61,7 @@ class WorkbookDataQualityChecker
         $this->missingRecords = [];
         $this->missingCounts = [];
         $this->maxWellNameLength = $maxWellNameLength;
+        $this->checks = $checks;
 
         foreach ($types as $type) {
             if (!isset(self::COLUMNS[$type])) {
@@ -68,9 +77,11 @@ class WorkbookDataQualityChecker
             $this->checkCopy($source, $type);
         }
 
-        $this->addVariantFindings();
-        if ($includeMissing) {
-            $this->findings = array_merge($this->findings, $this->missingRecords);
+        if (in_array('basic', $checks, true)) {
+            $this->addVariantFindings();
+            if ($includeMissing) {
+                $this->findings = array_merge($this->findings, $this->missingRecords);
+            }
         }
 
         return [
@@ -78,6 +89,7 @@ class WorkbookDataQualityChecker
             'rows' => $this->rowCounts,
             'length_bands' => $this->lengthBands,
             'missing_counts' => $this->missingCounts,
+            'checks' => $checks,
         ];
     }
 
@@ -109,7 +121,13 @@ class WorkbookDataQualityChecker
             $reader = IOFactory::createReader('Xlsx');
             $reader->setReadDataOnly(false); // Date validation needs Excel number formats.
             $workbook = $reader->load($temporary);
-            $this->checkSheet($workbook->getActiveSheet(), $type);
+            $sheet = $workbook->getActiveSheet();
+            $this->checkSheet($sheet, $type);
+            if (array_intersect($this->checks, WorkbookAdvancedQualityChecker::GROUPS)) {
+                $advanced = new WorkbookAdvancedQualityChecker();
+                $this->findings = array_merge($this->findings,
+                    $advanced->check($sheet, $type, $this->checks));
+            }
         } finally {
             if ($workbook instanceof Spreadsheet) {
                 $workbook->disconnectWorksheets();
@@ -137,6 +155,9 @@ class WorkbookDataQualityChecker
             }
 
             $this->rowCounts[$type]++;
+            if (!in_array('basic', $this->checks, true)) {
+                continue;
+            }
             foreach (['field_name', 'well_name', 'rig_name'] as $name) {
                 $column = $columns[$name];
                 $value = trim((string) $sheet->getCell($column.$row)->getValue());
@@ -212,6 +233,7 @@ class WorkbookDataQualityChecker
     {
         $this->missingCounts[$type][$name] = ($this->missingCounts[$type][$name] ?? 0) + 1;
         $this->missingRecords[] = [
+            'group' => 'basic',
             'severity' => 'info',
             'code' => strtoupper($name).'_MISSING',
             'workbook' => $type,
@@ -276,7 +298,8 @@ class WorkbookDataQualityChecker
         string $value,
         string $detail
     ): void {
-        $this->findings[] = compact('severity', 'code', 'workbook', 'cell', 'value', 'detail');
+        $this->findings[] = ['group' => 'basic']
+            + compact('severity', 'code', 'workbook', 'cell', 'value', 'detail');
     }
 
     private function displayValue($value): string

@@ -33,6 +33,17 @@ class WorkbookQcHtmlReport
             $missingWells += $countsByType['well_name'] ?? 0;
             $missingFields += $countsByType['field_name'] ?? 0;
         }
+        $checks = $result['checks'];
+        $basicEnabled = in_array('basic', $checks, true);
+        $groupCounts = array_count_values(array_column($findings, 'group'));
+        $groupRows = '';
+        $groupOptions = '<option value="">All check groups</option>';
+        foreach ($checks as $group) {
+            $groupRows .= '<tr><td>'.$this->escape(ucfirst($group)).'</td><td class="number">'
+                .($groupCounts[$group] ?? 0).'</td></tr>';
+            $groupOptions .= '<option value="'.$this->escape($group).'">'
+                .$this->escape(ucfirst($group)).'</option>';
+        }
 
         $summaryRows = '';
         $codeOptions = '<option value="">All findings</option>';
@@ -58,12 +69,18 @@ class WorkbookQcHtmlReport
                 .($missing['well_name'] ?? 0).'</td><td class="number">'
                 .($missing['field_name'] ?? 0).'</td></tr>';
         }
+        if (!$basicEnabled) {
+            $lengthRows = '<tr><td colspan="3" class="empty">Basic checks not selected</td></tr>';
+            $missingRows = '<tr><td colspan="3" class="empty">Basic checks not selected</td></tr>';
+        }
 
         $findingRows = '';
         foreach ($findings as $finding) {
+            $group = $this->escape($finding['group']);
             $severity = $this->escape($finding['severity']);
             $code = $this->escape($finding['code']);
-            $findingRows .= '<tr data-code="'.$code.'" data-severity="'.$severity.'">'
+            $findingRows .= '<tr data-code="'.$code.'" data-group="'.$group.'" data-severity="'.$severity.'">'
+                .'<td>'.$this->escape(ucfirst($finding['group'])).'</td>'
                 .'<td><span class="severity '.$severity.'">'.$severity.'</span></td>'
                 .'<td><span class="code">'.$code.'</span></td>'
                 .'<td>'.$this->escape($finding['workbook']).'</td>'
@@ -73,14 +90,16 @@ class WorkbookQcHtmlReport
                 .'</tr>';
         }
         if ($findingRows === '') {
-            $findingRows = '<tr id="no-findings"><td colspan="6" class="empty">No findings in this scan.</td></tr>';
+            $findingRows = '<tr id="no-findings"><td colspan="7" class="empty">No findings in this scan.</td></tr>';
         }
 
         $scope = implode(' and ', array_map('strtoupper', $types));
         $generated = gmdate('M j, Y H:i').' UTC';
-        $missingNote = $includeMissing
-            ? 'Missing-name records are included below as informational findings.'
-            : 'Missing-name records are counted here, but excluded from findings. Use --include-missing to see their cells.';
+        $missingNote = !$basicEnabled ? 'Basic name and cell-type checks were not selected.'
+            : ($includeMissing
+                ? 'Missing-name records are included below as informational findings.'
+                : 'Missing-name records are counted here, but excluded from findings. Use --include-missing to see their cells.');
+        $activeChecks = implode(', ', $checks);
 
         return '<!doctype html>
 <html lang="en">
@@ -99,7 +118,7 @@ h1{margin:0 0 10px;font-size:30px;letter-spacing:-.03em}header small{color:#d4e5
 .card{padding:20px}.card .label{font-size:12px;color:#607386;text-transform:uppercase;letter-spacing:.07em;font-weight:700}
 .card .value{font-size:28px;font-weight:750;margin-top:7px;color:#123252}
 .panel{padding:23px;margin-bottom:20px}h2{font-size:19px;margin:0 0 8px}p.note{margin:0 0 17px;color:#607386;font-size:14px;line-height:1.5}
-.overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.overview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
 .table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}th{text-align:left;color:#53697e;background:#f4f7fa;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
 th,td{padding:11px 12px;border-bottom:1px solid #e8edf2;vertical-align:top}tbody tr:hover{background:#f7fafc}
 .number{text-align:right;font-variant-numeric:tabular-nums}.code,.cell{font-family:Consolas,monospace;white-space:nowrap}
@@ -119,20 +138,31 @@ footer{font-size:12px;color:#718396;margin-top:24px}
 <body>
 <main>
 <header><p>Report automation / Quality control</p><h1>Workbook data QC</h1><small>'
-            .$this->escape($scope).' · Generated '.$this->escape($generated).' · Source workbooks unchanged</small></header>
+            .$this->escape($scope).' · Generated '.$this->escape($generated).' · Source workbooks unchanged<br>Checks: '
+            .$this->escape($activeChecks).'</small></header>
 <section class="cards">
 <div class="card"><div class="label">Data rows checked</div><div class="value">'.number_format($totalRows).'</div></div>
 <div class="card"><div class="label">QC findings</div><div class="value">'.number_format(count($findings)).'</div></div>
-<div class="card"><div class="label">Missing well names</div><div class="value">'.number_format($missingWells).'</div></div>
-<div class="card"><div class="label">Missing field names</div><div class="value">'.number_format($missingFields).'</div></div>
+<div class="card"><div class="label">Missing well names</div><div class="value">'.($basicEnabled ? number_format($missingWells) : '—').'</div></div>
+<div class="card"><div class="label">Missing field names</div><div class="value">'.($basicEnabled ? number_format($missingFields) : '—').'</div></div>
 </section>
 <section class="panel"><h2>Review rules</h2><p class="note">This report lists candidates for manual review. It does not edit any workbook.</p>
 <div class="rule">Well names have no minimum length and do not need digits. Names longer than '
             .$maxWellNameLength.' characters are flagged. Blank well and field names are counted separately. '
-            .$this->escape($missingNote).'</div></section>
+            .$this->escape($missingNote).'<br>Duplicates compare full row values and same-company/well/day keys. '
+            .'Integrity checks headers, table coverage and blank rows inside the table. '
+            .'History and cost/depth trends compare nearby reports of the same well (up to 30 days apart); '
+            .'changed spud/start dates stop trend comparison. Footage is compared only for adjacent report days, '
+            .'with a tolerance of the greater of 100 ft or 50% of reported footage. Cost drops greater than '
+            .'the greater of 1 unit or 1% are flagged. Short summaries are under 20 characters; repeated '
+            .'summaries require at least 40 characters on adjacent days. Findings are review candidates, '
+            .'not automatic corrections.</div></section>
 <section class="overview">
 <div class="panel"><h2>Findings by code</h2><div class="table-wrap"><table><thead><tr><th>Code</th><th class="number">Count</th></tr></thead><tbody>'
             .$summaryRows.'</tbody></table></div></div>
+<div class="panel"><h2>Check groups</h2><p class="note">Selected groups and their finding counts.</p>
+<div class="table-wrap"><table><thead><tr><th>Group</th><th class="number">Findings</th></tr></thead><tbody>'
+            .$groupRows.'</tbody></table></div></div>
 <div class="panel"><h2>Well-name lengths</h2><p class="note">Distribution of nonblank names against the selected maximum.</p>
 <div class="table-wrap"><table><thead><tr><th>Workbook</th><th class="number">≤'.$maxWellNameLength.'</th><th class="number">>'.$maxWellNameLength.'</th></tr></thead><tbody>'
             .$lengthRows.'</tbody></table></div></div>
@@ -140,18 +170,20 @@ footer{font-size:12px;color:#718396;margin-top:24px}
 <div class="table-wrap"><table><thead><tr><th>Workbook</th><th class="number">Well</th><th class="number">Field</th></tr></thead><tbody>'
             .$missingRows.'</tbody></table></div></div>
 </section>
-<section class="panel" id="findings"><h2>Findings</h2><p class="note">Each cell points to its location in DDR or DWR. Naming variants show examples and counts for each spelling.</p>
+<section class="panel" id="findings"><h2>Findings</h2><p class="note">Each cell points to its location in DDR or DWR. Grouped duplicate findings list their row numbers.</p>
 <div class="toolbar"><input id="search" type="search" placeholder="Search codes, names, cells, details…">
+<select id="group-filter">'.$groupOptions.'</select>
 <select id="code-filter">'.$codeOptions.'</select>
 <select id="severity-filter"><option value="">All severities</option><option value="error">Errors</option><option value="warning">Warnings</option><option value="info">Info</option></select>
 <span id="visible-count"></span></div>
-<div class="table-wrap"><table id="findings-table"><thead><tr><th>Severity</th><th>Code</th><th>Workbook</th><th>Cell</th><th>Value</th><th>Detail</th></tr></thead><tbody>'
+<div class="table-wrap"><table id="findings-table"><thead><tr><th>Group</th><th>Severity</th><th>Code</th><th>Workbook</th><th>Cell</th><th>Value</th><th>Detail</th></tr></thead><tbody>'
             .$findingRows.'</tbody></table></div></section>
 <footer>Generated from temporary local workbook copies. Only this HTML report is retained.</footer>
 </main>
 <script>
 const rows=[...document.querySelectorAll("#findings-table tbody tr[data-code]")];
 const search=document.getElementById("search");
+const group=document.getElementById("group-filter");
 const code=document.getElementById("code-filter");
 const severity=document.getElementById("severity-filter");
 const count=document.getElementById("visible-count");
@@ -160,6 +192,7 @@ function applyFilters(){
   let shown=0;
   for(const row of rows){
     const visible=(!query||row.textContent.toLowerCase().includes(query))
+      &&(!group.value||row.dataset.group===group.value)
       &&(!code.value||row.dataset.code===code.value)
       &&(!severity.value||row.dataset.severity===severity.value);
     row.hidden=!visible;
@@ -167,7 +200,7 @@ function applyFilters(){
   }
   count.textContent=shown.toLocaleString()+" of "+rows.length.toLocaleString()+" findings";
 }
-for(const control of [search,code,severity])control.addEventListener("input",applyFilters);
+for(const control of [search,group,code,severity])control.addEventListener("input",applyFilters);
 applyFilters();
 </script>
 </body></html>';

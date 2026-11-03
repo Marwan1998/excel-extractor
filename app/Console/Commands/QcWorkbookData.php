@@ -11,18 +11,37 @@ class QcWorkbookData extends Command
 {
     protected $signature = 'reports:qc:data
                             {--type=all : all, drilling, or workover}
+                            {--checks=all : Run all checks, or a comma-separated list: basic,duplicates,integrity,history,trends,summary}
+                            {--skip-checks= : Comma-separated check groups to omit from --checks}
                             {--limit=0 : Maximum terminal findings to display; 0 shows all}
-                            {--only= : Terminal finding code: DATE_TYPE, NUMBER_TYPE, NAME_VARIANTS, WELL_NAME_LENGTH, WELL_NAME_MISSING, FIELD_NAME_MISSING (missing codes require --include-missing)}
+                            {--only= : Terminal finding code: DATE_TYPE, NUMBER_TYPE, NAME_VARIANTS, WELL_NAME_LENGTH, WELL_NAME_MISSING, FIELD_NAME_MISSING, DUPLICATE_ROW, DUPLICATE_WELL_DAY, HEADER_MISMATCH, TABLE_MISSING, TABLE_RANGE, TABLE_EMPTY_ROWS, WELL_FIELD_CHANGE, WELL_START_CHANGE, DEPTH_DECREASE, FOOTAGE_MISMATCH, COST_DECREASE, SUMMARY_MISSING, SUMMARY_SHORT, SUMMARY_TEXT, SUMMARY_REPEATED}
                             {--max-well-length=15 : Maximum well-name length before a warning}
                             {--include-missing : Include blank well and field names as informational findings}';
 
-    protected $description = 'Read-only QC of DDR and DWR workbook values and naming variants';
+    protected $description = 'Read-only QC of DDR and DWR workbook data, structure, and well history';
 
     public function handle(): int
     {
         $type = strtolower((string) $this->option('type'));
         if (!in_array($type, ['all', 'drilling', 'workover'], true)) {
             $this->error('--type must be all, drilling, or workover.');
+            return 1;
+        }
+        $requested = strtolower(trim((string) $this->option('checks')));
+        $checks = $requested === 'all' ? WorkbookDataQualityChecker::GROUPS
+            : array_values(array_unique(array_filter(array_map('trim', explode(',', $requested)))));
+        $skipped = array_values(array_unique(array_filter(array_map('trim',
+            explode(',', strtolower((string) $this->option('skip-checks')))))));
+        $unknown = array_diff(array_merge($checks, $skipped), WorkbookDataQualityChecker::GROUPS);
+        if ($checks === [] || $unknown !== []) {
+            $this->error('Check groups must be: '.implode(', ', WorkbookDataQualityChecker::GROUPS).'.');
+            return 1;
+        }
+        $checks = array_values(array_filter(WorkbookDataQualityChecker::GROUPS,
+            static fn (string $group): bool => in_array($group, $checks, true)
+                && !in_array($group, $skipped, true)));
+        if ($checks === []) {
+            $this->error('All check groups were skipped.');
             return 1;
         }
 
@@ -43,7 +62,8 @@ class QcWorkbookData extends Command
             $result = (new WorkbookDataQualityChecker())->check(
                 $types,
                 (int) $maximumOption,
-                $includeMissing
+                $includeMissing,
+                $checks
             );
             $htmlPath = (new WorkbookQcHtmlReport())->write(
                 $result,
@@ -67,27 +87,27 @@ class QcWorkbookData extends Command
 
         $this->table(['Finding', 'Count'], $summary);
 
-        $lengthRows = [];
-        foreach ($result['rows'] as $workbook => $rowCount) {
-            $bands = $result['length_bands'][$workbook] ?? [];
-            $lengthRows[] = [
-                strtoupper($workbook),
-                $bands['within_limit'] ?? 0,
-                $bands['over_limit'] ?? 0,
-            ];
+        $groupCounts = array_count_values(array_column($findings, 'group'));
+        $groupRows = [];
+        foreach ($checks as $group) {
+            $groupRows[] = [$group, $groupCounts[$group] ?? 0];
         }
-        $this->table(['Workbook', "Up to {$maximumOption}", "Over {$maximumOption}"], $lengthRows);
+        $this->table(['Check group', 'Findings'], $groupRows);
 
-        $missingRows = [];
-        foreach ($result['rows'] as $workbook => $rowCount) {
-            $missing = $result['missing_counts'][$workbook] ?? [];
-            $missingRows[] = [
-                strtoupper($workbook),
-                $missing['well_name'] ?? 0,
-                $missing['field_name'] ?? 0,
-            ];
+        if (in_array('basic', $checks, true)) {
+            $lengthRows = [];
+            $missingRows = [];
+            foreach ($result['rows'] as $workbook => $rowCount) {
+                $bands = $result['length_bands'][$workbook] ?? [];
+                $missing = $result['missing_counts'][$workbook] ?? [];
+                $lengthRows[] = [strtoupper($workbook),
+                    $bands['within_limit'] ?? 0, $bands['over_limit'] ?? 0];
+                $missingRows[] = [strtoupper($workbook),
+                    $missing['well_name'] ?? 0, $missing['field_name'] ?? 0];
+            }
+            $this->table(['Workbook', "Up to {$maximumOption}", "Over {$maximumOption}"], $lengthRows);
+            $this->table(['Workbook', 'Missing well names', 'Missing field names'], $missingRows);
         }
-        $this->table(['Workbook', 'Missing well names', 'Missing field names'], $missingRows);
 
         $only = strtoupper(trim((string) $this->option('only')));
         if ($only !== '') {
@@ -101,6 +121,7 @@ class QcWorkbookData extends Command
         $rows = [];
         foreach ($visible as $finding) {
             $rows[] = [
+                $finding['group'],
                 $finding['severity'],
                 $finding['code'],
                 $finding['workbook'],
@@ -109,7 +130,7 @@ class QcWorkbookData extends Command
                 $finding['detail'],
             ];
         }
-        $this->table(['Severity', 'Code', 'Workbook', 'Cell', 'Value', 'Detail'], $rows);
+        $this->table(['Group', 'Severity', 'Code', 'Workbook', 'Cell', 'Value', 'Detail'], $rows);
 
         foreach ($result['rows'] as $workbook => $count) {
             $this->info(strtoupper($workbook).": checked {$count} data row(s).");

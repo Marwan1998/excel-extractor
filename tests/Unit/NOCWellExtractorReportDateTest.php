@@ -71,6 +71,17 @@ class NOCWellExtractorReportDateTest extends TestCase
         self::assertFalse($extractor->usedFilenameReportDate());
     }
 
+    public function test_first_page_header_date_wins_even_when_later_pages_differ(): void
+    {
+        $extractor = new NOCWellExtractor();
+        $date = $this->callPrivate($extractor, 'firstReportDate', [[
+            ['lines' => [['y' => 108.0, 'text' => 'Report Date: 29-Nov-2026']]],
+            ['lines' => [['y' => 108.0, 'text' => 'Report Date: 30-Nov-2026']]],
+        ]]);
+
+        self::assertSame('11/29/2026', $date);
+    }
+
     public function test_unreadable_internal_and_filename_dates_still_fail(): void
     {
         $extractor = new NOCWellExtractor();

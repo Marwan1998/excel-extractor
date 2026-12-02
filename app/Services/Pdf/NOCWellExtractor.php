@@ -13,8 +13,6 @@ use Throwable;
 
 class NOCWellExtractor
 {
-    private const REPORT_DATE_MODE = 'first_header'; // Options: first_header, page_header
-
     private ?string $sourceFilePath = null;
     private bool $usedFilenameReportDate = false;
 
@@ -80,26 +78,19 @@ class NOCWellExtractor
 
         $pages = $this->readPositionedPages($filePath);
         $records = [];
-        $documentReportDate = null;
         $currentCompany = null;
         $currentColumns = self::STANDARD_COLUMNS;
 
         foreach ($pages as &$page) {
             $page['lines'] = $this->buildLines($page['words']);
-            $page['report_date'] = $this->extractReportDate($page['lines']);
-            if ($documentReportDate === null && $page['report_date'] !== null) {
-                $documentReportDate = $page['report_date'];
-            }
         }
         unset($page);
 
+        $documentReportDate = $this->firstReportDate($pages);
         $documentReportDate = $this->resolveReportDate($documentReportDate, $filePath);
 
         foreach ($pages as $page) {
             $lines = $page['lines'];
-            $effectiveReportDate = self::REPORT_DATE_MODE === 'page_header'
-                ? ($page['report_date'] ?? $documentReportDate)
-                : $documentReportDate;
 
             $headerBands = $this->findHeaderBands(
                 $lines,
@@ -147,7 +138,7 @@ class NOCWellExtractor
                 }
 
                 $record['company_name'] = $company;
-                $record['report_date'] = $effectiveReportDate;
+                $record['report_date'] = $documentReportDate;
                 $records[] = $record;
             }
 
@@ -161,6 +152,18 @@ class NOCWellExtractor
         }
 
         return $records;
+    }
+
+    private function firstReportDate(array $pages): ?string
+    {
+        foreach ($pages as $page) {
+            $date = $this->extractReportDate($page['lines']);
+            if ($date !== null) {
+                return $date;
+            }
+        }
+
+        return null;
     }
 
     private function resolveReportDate(?string $internalDate, string $filePath): string

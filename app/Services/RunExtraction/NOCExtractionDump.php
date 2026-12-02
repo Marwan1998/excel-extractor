@@ -28,7 +28,9 @@ class NOCExtractionDump
 
         foreach ($filesData as $value) {
             $filePath = storage_path($value['name']);
-            $records = (new NOCWellExtractor())->extract($filePath);
+            $extractor = new NOCWellExtractor();
+            $extractor->setSourceFilePath($value['source_path'] ?? $filePath);
+            $records = $extractor->extract($filePath);
             $workbookPath = $this->resolveWorkbookPathName($this->excelDBFileStoragePathName);
             $spreadsheet = IOFactory::load($workbookPath);
             $sheet = $spreadsheet->getActiveSheet();

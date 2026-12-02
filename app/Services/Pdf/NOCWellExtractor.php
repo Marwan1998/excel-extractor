@@ -2,16 +2,31 @@
 
 namespace App\Services\Pdf;
 
+use App\Services\ReportAutomation\ReportDateParser;
 use Carbon\Carbon;
 use DOMDocument;
 use DOMElement;
 use DOMXPath;
 use RuntimeException;
 use Symfony\Component\Process\Process;
+use Throwable;
 
 class NOCWellExtractor
 {
     private const REPORT_DATE_MODE = 'first_header'; // Options: first_header, page_header
+
+    private ?string $sourceFilePath = null;
+    private bool $usedFilenameReportDate = false;
+
+    public function setSourceFilePath(string $sourceFilePath): void
+    {
+        $this->sourceFilePath = $sourceFilePath;
+    }
+
+    public function usedFilenameReportDate(): bool
+    {
+        return $this->usedFilenameReportDate;
+    }
 
     private const STANDARD_COLUMNS = [
         'field_name' => [47.0, 108.0],
@@ -57,6 +72,8 @@ class NOCWellExtractor
 
     public function extract(string $filePath): array
     {
+        $this->usedFilenameReportDate = false;
+
         if (!is_file($filePath)) {
             throw new RuntimeException("NOC drilling PDF not found: {$filePath}");
         }
@@ -76,9 +93,7 @@ class NOCWellExtractor
         }
         unset($page);
 
-        if ($documentReportDate === null) {
-            throw new RuntimeException('Report Date was not found inside the NOC drilling PDF.');
-        }
+        $documentReportDate = $this->resolveReportDate($documentReportDate, $filePath);
 
         foreach ($pages as $page) {
             $lines = $page['lines'];
@@ -146,6 +161,28 @@ class NOCWellExtractor
         }
 
         return $records;
+    }
+
+    private function resolveReportDate(?string $internalDate, string $filePath): string
+    {
+        if ($internalDate !== null) {
+            return $internalDate;
+        }
+
+        // Automation stages files under a hash, so use the original source
+        // path when the processor or dump supplies it.
+        $sourcePath = $this->sourceFilePath ?? $filePath;
+        $filenameDate = (new ReportDateParser())->parse($sourcePath);
+
+        if ($filenameDate === null) {
+            throw new RuntimeException(
+                'Report Date was not found inside the NOC drilling PDF or its file name.'
+            );
+        }
+
+        $this->usedFilenameReportDate = true;
+
+        return $filenameDate;
     }
 
     private function readPositionedPages(string $filePath): array
@@ -294,7 +331,22 @@ class NOCWellExtractor
     {
         foreach ($lines as $line) {
             if (preg_match('/Report\s+Date:\s*(\d{1,2}-[A-Za-z]{3}-\d{2,4})/i', $line['text'], $match)) {
-                return $this->normalizeDate($match[1]);
+                try {
+                    return $this->normalizeDate($match[1]);
+                } catch (Throwable $exception) {
+                    // A damaged date must not prevent a valid later header or
+                    // the validated filename fallback from being considered.
+                    continue;
+                }
+            }
+
+            // Some NOC reports put a numeric date beside the report number,
+            // without a "Report Date" label. Never search the well rows.
+            if (($line['y'] ?? INF) <= 150
+                && preg_match('/(?:^|\s)(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})\s*$/', $line['text'], $match)
+                && checkdate((int) $match[2], (int) $match[1], (int) $match[3])
+            ) {
+                return sprintf('%02d/%02d/%04d', (int) $match[2], (int) $match[1], (int) $match[3]);
             }
         }
 

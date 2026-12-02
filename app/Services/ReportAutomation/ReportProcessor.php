@@ -85,6 +85,9 @@ class ReportProcessor
             $stagedReport = $this->stageReport($report);
             $extractorClass = $pipeline['extractor'];
             $extractor = new $extractorClass();
+            if (method_exists($extractor, 'setSourceFilePath')) {
+                $extractor->setSourceFilePath($report['path']);
+            }
             $data = $extractor->extract($stagedReport);
 
             if (!is_array($data)) {
@@ -97,6 +100,19 @@ class ReportProcessor
                     ReportStatusStore::STATUS_EMPTY,
                     $this->statusDetails($report, $attempts, ['record_count' => 0])
                 );
+            }
+
+            if (method_exists($extractor, 'usedFilenameReportDate')
+                && $extractor->usedFilenameReportDate()
+            ) {
+                $this->statusStore->appendEvent('report_date_from_filename', [
+                    'fingerprint' => $fingerprint,
+                    'relative_path' => $report['relative_path'],
+                    'report_type' => $report['report_type'],
+                    'company' => $report['company'],
+                    'report_date' => $data[0]['report_date'] ?? null,
+                    'message' => 'The date inside the PDF was unreadable; the file name supplied the report date.',
+                ]);
             }
 
             if ($usesExtractorDate) {
@@ -143,6 +159,7 @@ class ReportProcessor
                 $dumpResult = $dump->runExtraction([[
                     'name' => $this->storageRelativePath($stagedReport),
                     'date' => $report['report_date'],
+                    'source_path' => $report['path'],
                 ]]);
                 $dumpCount = $this->dumpRecordCount($dumpResult);
 

@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\ReportAutomation\WorkbookDataQualityChecker;
+use App\Services\ReportAutomation\WorkbookQcFindingFilter;
 use App\Services\ReportAutomation\WorkbookQcHtmlReport;
 use Illuminate\Console\Command;
 use Throwable;
@@ -14,7 +15,8 @@ class QcWorkbookData extends Command
                             {--checks=all : Run all checks, or a comma-separated list: basic,duplicates,integrity,history,trends,summary}
                             {--skip-checks= : Comma-separated check groups to omit from --checks}
                             {--limit=0 : Maximum terminal findings to display; 0 shows all}
-                            {--only= : Terminal finding code: DATE_TYPE, NUMBER_TYPE, NAME_VARIANTS, WELL_NAME_LENGTH, WELL_NAME_MISSING, FIELD_NAME_MISSING, DUPLICATE_ROW, DUPLICATE_WELL_DAY, HEADER_MISMATCH, TABLE_MISSING, TABLE_RANGE, TABLE_EMPTY_ROWS, WELL_FIELD_CHANGE, WELL_START_CHANGE, DEPTH_DECREASE, FOOTAGE_MISMATCH, COST_DECREASE, SUMMARY_MISSING, SUMMARY_SHORT, SUMMARY_TEXT, SUMMARY_REPEATED}
+                            {--only-finding-codes= : Include only these comma-separated codes in terminal and HTML: DATE_TYPE, NUMBER_TYPE, NAME_VARIANTS, WELL_NAME_LENGTH, WELL_NAME_MISSING, FIELD_NAME_MISSING, DUPLICATE_ROW, DUPLICATE_WELL_DAY, HEADER_MISMATCH, TABLE_MISSING, TABLE_RANGE, TABLE_EMPTY_ROWS, WELL_FIELD_CHANGE, WELL_START_CHANGE, DEPTH_DECREASE, FOOTAGE_MISMATCH, COST_DECREASE, SUMMARY_MISSING, SUMMARY_SHORT, SUMMARY_TEXT, SUMMARY_REPEATED}
+                            {--exclude-finding-codes= : Exclude comma-separated finding codes from terminal and HTML; takes precedence over --only-finding-codes}
                             {--max-well-length=15 : Maximum well-name length before a warning}
                             {--include-missing : Include blank well and field names as informational findings}';
 
@@ -44,6 +46,16 @@ class QcWorkbookData extends Command
             $this->error('All check groups were skipped.');
             return 1;
         }
+        $filter = new WorkbookQcFindingFilter();
+        $onlyCodes = $filter->parseCodes((string) $this->option('only-finding-codes'));
+        $excludedCodes = $filter->parseCodes((string) $this->option('exclude-finding-codes'));
+        $unknownCodes = array_values(array_diff(array_merge($onlyCodes, $excludedCodes),
+            WorkbookQcFindingFilter::CODES));
+        if ($unknownCodes !== []) {
+            $this->error('Unknown finding code(s): '.implode(', ', $unknownCodes).'.');
+            $this->line('Available codes: '.implode(', ', WorkbookQcFindingFilter::CODES).'.');
+            return 1;
+        }
 
         $limitOption = (string) $this->option('limit');
         if (!ctype_digit($limitOption)) {
@@ -65,6 +77,7 @@ class QcWorkbookData extends Command
                 $includeMissing,
                 $checks
             );
+            $result = $filter->apply($result, $onlyCodes, $excludedCodes);
             $htmlPath = (new WorkbookQcHtmlReport())->write(
                 $result,
                 $types,
@@ -77,7 +90,7 @@ class QcWorkbookData extends Command
         }
 
         $findings = $result['findings'];
-        $totalFindings = count($findings);
+        $totalFindings = $result['all_findings_count'];
         $counts = array_count_values(array_column($findings, 'code'));
         ksort($counts);
         $summary = [];
@@ -109,13 +122,6 @@ class QcWorkbookData extends Command
             $this->table(['Workbook', 'Missing well names', 'Missing field names'], $missingRows);
         }
 
-        $only = strtoupper(trim((string) $this->option('only')));
-        if ($only !== '') {
-            $findings = array_values(array_filter($findings, static function (array $finding) use ($only): bool {
-                return $finding['code'] === $only;
-            }));
-        }
-
         $limit = (int) $limitOption;
         $visible = $limit === 0 ? $findings : array_slice($findings, 0, $limit);
         $rows = [];
@@ -135,9 +141,9 @@ class QcWorkbookData extends Command
         foreach ($result['rows'] as $workbook => $count) {
             $this->info(strtoupper($workbook).": checked {$count} data row(s).");
         }
-        $this->info("Found {$totalFindings} finding(s) total; "
-            .count($findings).' match the filter; displayed '.count($visible).'.');
-        $this->info("Full HTML report: {$htmlPath}");
+        $this->info("Found {$totalFindings} finding(s) before code filters; "
+            .count($findings).' included in terminal and HTML; displayed '.count($visible).' in terminal.');
+        $this->info("HTML report: {$htmlPath}");
 
         return 0;
     }

@@ -24,6 +24,10 @@ class WorkbookQcHtmlReport
     private function render(array $result, array $types, int $maxWellNameLength, bool $includeMissing): string
     {
         $findings = $result['findings'];
+        $filters = $result['finding_code_filters'] ?? ['only' => [], 'excluded' => []];
+        $beforeFilters = $result['all_findings_count'] ?? count($findings);
+        $onlyText = $filters['only'] === [] ? 'all' : implode(', ', $filters['only']);
+        $excludedText = $filters['excluded'] === [] ? 'none' : implode(', ', $filters['excluded']);
         $counts = array_count_values(array_column($findings, 'code'));
         ksort($counts);
         $totalRows = array_sum($result['rows']);
@@ -90,7 +94,7 @@ class WorkbookQcHtmlReport
                 .'</tr>';
         }
         if ($findingRows === '') {
-            $findingRows = '<tr id="no-findings"><td colspan="7" class="empty">No findings in this scan.</td></tr>';
+            $findingRows = '<tr id="no-findings"><td colspan="7" class="empty">No findings match the selected checks and code filters.</td></tr>';
         }
 
         $scope = implode(' and ', array_map('strtoupper', $types));
@@ -100,6 +104,7 @@ class WorkbookQcHtmlReport
                 ? 'Missing-name records are included below as informational findings.'
                 : 'Missing-name records are counted here, but excluded from findings. Use --include-missing to see their cells.');
         $activeChecks = implode(', ', $checks);
+        $scopeNote = $result['scope_description'] ?? null;
 
         return '<!doctype html>
 <html lang="en">
@@ -139,14 +144,18 @@ footer{font-size:12px;color:#718396;margin-top:24px}
 <main>
 <header><p>Report automation / Quality control</p><h1>Workbook data QC</h1><small>'
             .$this->escape($scope).' · Generated '.$this->escape($generated).' · Source workbooks unchanged<br>Checks: '
-            .$this->escape($activeChecks).'</small></header>
+            .$this->escape($activeChecks).'<br>Finding codes: include '.$this->escape($onlyText)
+            .' · exclude '.$this->escape($excludedText)
+            .($scopeNote === null ? '' : '<br>'.$this->escape($scopeNote)).'</small></header>
 <section class="cards">
 <div class="card"><div class="label">Data rows checked</div><div class="value">'.number_format($totalRows).'</div></div>
-<div class="card"><div class="label">QC findings</div><div class="value">'.number_format(count($findings)).'</div></div>
+<div class="card"><div class="label">QC findings shown</div><div class="value">'.number_format(count($findings)).'</div></div>
 <div class="card"><div class="label">Missing well names</div><div class="value">'.($basicEnabled ? number_format($missingWells) : '—').'</div></div>
 <div class="card"><div class="label">Missing field names</div><div class="value">'.($basicEnabled ? number_format($missingFields) : '—').'</div></div>
 </section>
-<section class="panel"><h2>Review rules</h2><p class="note">This report lists candidates for manual review. It does not edit any workbook.</p>
+<section class="panel"><h2>Review rules</h2><p class="note">This report shows '
+            .number_format(count($findings)).' of '.number_format($beforeFilters)
+            .' detected findings after code filters. It does not edit any workbook.</p>
 <div class="rule">Well names have no minimum length and do not need digits. Names longer than '
             .$maxWellNameLength.' characters are flagged. Blank well and field names are counted separately. '
             .$this->escape($missingNote).'<br>Duplicates compare full row values and same-company/well/day keys. '
@@ -160,7 +169,7 @@ footer{font-size:12px;color:#718396;margin-top:24px}
 <section class="overview">
 <div class="panel"><h2>Findings by code</h2><div class="table-wrap"><table><thead><tr><th>Code</th><th class="number">Count</th></tr></thead><tbody>'
             .$summaryRows.'</tbody></table></div></div>
-<div class="panel"><h2>Check groups</h2><p class="note">Selected groups and their finding counts.</p>
+<div class="panel"><h2>Check groups</h2><p class="note">Selected groups and finding counts after code filters.</p>
 <div class="table-wrap"><table><thead><tr><th>Group</th><th class="number">Findings</th></tr></thead><tbody>'
             .$groupRows.'</tbody></table></div></div>
 <div class="panel"><h2>Well-name lengths</h2><p class="note">Distribution of nonblank names against the selected maximum.</p>

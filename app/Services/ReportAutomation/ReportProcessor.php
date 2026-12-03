@@ -12,13 +12,15 @@ class ReportProcessor
     protected array $state;
     protected int $maximumAttempts;
     protected int $maximumBackups;
+    protected bool $qcEnabled;
 
     public function __construct(
         ?ReportPipelineRegistry $pipelines = null,
         ?ReportStatusStore $statusStore = null,
         ?array $state = null,
         ?int $maximumAttempts = null,
-        ?int $maximumBackups = null
+        ?int $maximumBackups = null,
+        bool $qcEnabled = false
     ) {
         $this->pipelines = $pipelines ?? new ReportPipelineRegistry();
         $this->statusStore = $statusStore ?? new ReportStatusStore();
@@ -27,6 +29,7 @@ class ReportProcessor
             ?? (int) config('report_automation.scan.maximum_attempts', 3);
         $this->maximumBackups = $maximumBackups
             ?? (int) config('report_automation.scan.maximum_backups_per_workbook', 20);
+        $this->qcEnabled = $qcEnabled;
 
         foreach (['staging_directory', 'working_directory', 'backup_directory', 'lock_directory'] as $directory) {
             $this->ensureDirectory((string) ($this->state[$directory] ?? ''));
@@ -174,7 +177,7 @@ class ReportProcessor
                 $workingWorkbook = null;
                 $this->pruneBackups($targetWorkbook);
 
-                return $this->statusStore->record(
+                $completed = $this->statusStore->record(
                     $fingerprint,
                     ReportStatusStore::STATUS_COMPLETED,
                     $this->statusDetails($report, $attempts, [
@@ -184,6 +187,15 @@ class ReportProcessor
                         'completed_at' => gmdate('c'),
                     ])
                 );
+
+                if (!$this->qcEnabled) {
+                    return $completed;
+                }
+
+                // The insertion is already committed. QC must never change its status.
+                return array_merge($completed, $this->runPostCommitQc(
+                    $report, $fingerprint, $backup, $targetWorkbook
+                ));
             });
         } catch (Throwable $exception) {
             return $this->statusStore->record(
@@ -386,6 +398,50 @@ class ReportProcessor
         } finally {
             flock($handle, LOCK_UN);
             fclose($handle);
+        }
+    }
+
+    protected function runPostCommitQc(
+        array $report,
+        string $fingerprint,
+        string $backup,
+        string $targetWorkbook
+    ): array {
+        try {
+            $qc = (new WorkbookExtractionQualityCheck())->check(
+                $report['report_type'], $backup, $targetWorkbook
+            );
+        } catch (Throwable $exception) {
+            $this->appendQcEventSafely('extraction_qc_failed', [
+                'fingerprint' => $fingerprint,
+                'relative_path' => $report['relative_path'],
+                'error' => $exception->getMessage(),
+            ]);
+
+            return ['qc_error' => $exception->getMessage()];
+        }
+
+        $logError = $this->appendQcEventSafely('extraction_qc_checked', [
+            'fingerprint' => $fingerprint,
+            'report_type' => $report['report_type'],
+            'company' => $report['company'],
+            'relative_path' => $report['relative_path'],
+            'finding_count' => $qc['finding_count'],
+            'findings_by_code' => $qc['findings_by_code'],
+            'report' => $qc['report'],
+        ]);
+
+        return $logError === null ? ['qc' => $qc]
+            : ['qc' => $qc, 'qc_log_error' => $logError];
+    }
+
+    protected function appendQcEventSafely(string $event, array $details): ?string
+    {
+        try {
+            $this->statusStore->appendEvent($event, $details);
+            return null;
+        } catch (Throwable $exception) {
+            return $exception->getMessage();
         }
     }
 

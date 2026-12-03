@@ -43,6 +43,7 @@ return [
         'working_directory' => storage_path('app/report-automation/working'),
         'backup_directory' => storage_path('app/report-automation/backups'),
         'lock_directory' => storage_path('app/report-automation/locks'),
+        'exports_directory' => storage_path('app/report-automation/exports'),
     ],
 
     'scan' => [

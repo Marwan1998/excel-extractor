@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Services\ReportAutomation\ReportFileDiscovery;
 use App\Services\ReportAutomation\ReportProcessor;
+use App\Services\ReportAutomation\ReportQcRunSummary;
 use App\Services\ReportAutomation\ReportStatusStore;
 use Illuminate\Console\Command;
 use RuntimeException;
@@ -14,7 +15,8 @@ class ScanNocReports extends Command
     protected $signature = 'reports:noc
                             {--dry-run : Discover NOC files without processing them}
                             {--limit=0 : Maximum number of discovered files to inspect}
-                            {--exclude= : Exclude one status from per-file terminal output}';
+                            {--exclude= : Exclude one status from per-file terminal output}
+                            {--qc : Check committed data against the previous workbook; never blocks insertion; off by default}';
 
     protected $description = 'Manually discover and process new NOC consolidated reports';
 
@@ -40,7 +42,8 @@ class ScanNocReports extends Command
                 $reports = array_slice($reports, 0, $limit);
             }
 
-            $processor = new ReportProcessor(null, $statusStore);
+            $processor = new ReportProcessor(null, $statusStore, null, null, null,
+                (bool) $this->option('qc'));
 
             if ($this->option('dry-run')) {
                 $this->displayDiscoveredReports($reports, $processor);
@@ -53,12 +56,17 @@ class ScanNocReports extends Command
             }
 
             $runSummary = [];
+            $qcEnabled = (bool) $this->option('qc');
+            $qcSummary = new ReportQcRunSummary();
             $excludedStatus = strtolower(trim((string) $this->option('exclude')));
 
             foreach ($reports as $report) {
                 $result = $processor->process($report);
                 $status = $result['status'] ?? 'unknown';
                 $runSummary[$status] = ($runSummary[$status] ?? 0) + 1;
+                if ($qcEnabled) {
+                    $qcSummary->record($report, $result);
+                }
 
                 if ($excludedStatus === '' || strtolower($status) !== $excludedStatus) {
                     $this->line(sprintf(
@@ -66,6 +74,16 @@ class ScanNocReports extends Command
                         strtoupper($status),
                         $report['relative_path']
                     ));
+                }
+                if ($this->option('qc') && isset($result['qc'])) {
+                    $this->line('  QC: '.$result['qc']['finding_count']
+                        .' new finding(s); '.$result['qc']['report']);
+                }
+                if ($this->option('qc') && isset($result['qc_error'])) {
+                    $this->warn('  QC failed after insertion: '.$result['qc_error']);
+                }
+                if ($this->option('qc') && isset($result['qc_log_error'])) {
+                    $this->warn('  QC event could not be logged: '.$result['qc_log_error']);
                 }
             }
 
@@ -75,7 +93,16 @@ class ScanNocReports extends Command
                 'discovered' => count($reports),
                 'summary' => $runSummary,
             ]);
+            $this->info('Extraction results');
             $this->displaySummary($runSummary, count($reports));
+            $this->displayQcSummary($qcEnabled, $qcSummary->summary());
+            try {
+                $statusStore->appendEvent('noc_scan_qc_completed', [
+                    'enabled' => $qcEnabled,
+                ] + $qcSummary->summary());
+            } catch (Throwable $exception) {
+                $this->warn('QC summary could not be logged: '.$exception->getMessage());
+            }
 
             return ($runSummary[ReportStatusStore::STATUS_FAILED] ?? 0) > 0 ? 1 : 0;
         } catch (Throwable $exception) {
@@ -146,5 +173,38 @@ class ScanNocReports extends Command
 
         $this->table(['Status', 'Count'], $rows);
         $this->info("NOC scan finished. {$discovered} supported report file(s) inspected.");
+    }
+
+    protected function displayQcSummary(bool $enabled, array $summary): void
+    {
+        $this->info('QC results');
+        if (!$enabled) {
+            $this->line('Not run (--qc was not supplied).');
+            return;
+        }
+
+        $rows = [];
+        foreach ($summary['counts'] as $status => $count) {
+            $rows[] = [$status, $count];
+        }
+        $this->table(['QC status', 'Reports'], $rows);
+        $this->info($summary['finding_count'].' new QC finding(s).');
+        if ($summary['findings_by_code'] !== []) {
+            $codes = [];
+            foreach ($summary['findings_by_code'] as $code => $count) {
+                $codes[] = [$code, $count];
+            }
+            $this->table(['Finding code', 'Count'], $codes);
+        }
+        if ($summary['failures'] !== []) {
+            $failures = [];
+            foreach ($summary['failures'] as $failure) {
+                $failures[] = [$failure['file'], $failure['error']];
+            }
+            $this->table(['QC failed for', 'Error'], $failures);
+        }
+        if ($summary['event_log_failures'] > 0) {
+            $this->warn($summary['event_log_failures'].' QC event(s) could not be logged.');
+        }
     }
 }

@@ -51,7 +51,8 @@ class WorkbookDataQualityChecker
         array $types,
         int $maxWellNameLength = 15,
         bool $includeMissing = false,
-        array $checks = self::GROUPS
+        array $checks = self::GROUPS,
+        array $workbookPaths = []
     ): array
     {
         $this->findings = [];
@@ -68,7 +69,8 @@ class WorkbookDataQualityChecker
                 throw new RuntimeException("Unknown workbook type: {$type}");
             }
 
-            $configured = (string) config("report_automation.workbooks.{$type}");
+            $configured = (string) ($workbookPaths[$type]
+                ?? config("report_automation.workbooks.{$type}"));
             $source = $this->resolveWorkbookPathName($configured);
             if (!is_file($source)) {
                 throw new RuntimeException("The {$type} workbook does not exist: {$source}");

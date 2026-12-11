@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\CompanyNames;
 use App\Services\ReportAutomation\ReportFileDiscovery;
 use App\Services\ReportAutomation\ReportStatusStore;
 use App\Services\ReportAutomation\WorkbookReportPresence;
@@ -36,7 +37,6 @@ class MissingReports extends Command
         }
 
         $dates = [];
-        $aliases = config('report_automation.company_aliases', []);
         $ledgerReports = [];
         $sourceReports = [];
         $undatedPaths = [];
@@ -44,8 +44,7 @@ class MissingReports extends Command
 
         foreach ((new ReportStatusStore())->all() as $record) {
             $type = strtolower((string) ($record['report_type'] ?? ''));
-            $company = strtoupper((string) ($record['company'] ?? ''));
-            $company = strtoupper((string) ($aliases[$company] ?? $company));
+            $company = CompanyNames::folderCode((string) ($record['company'] ?? ''));
 
             if (!in_array($type, self::TYPES, true) || !in_array($company, self::COMPANIES, true)) {
                 continue;
@@ -86,8 +85,7 @@ class MissingReports extends Command
             }
             foreach ($files as $file) {
                 $type = strtolower((string) ($file['report_type'] ?? ''));
-                $company = strtoupper((string) ($file['company'] ?? ''));
-                $company = strtoupper((string) ($aliases[$company] ?? $company));
+                $company = CompanyNames::folderCode((string) ($file['company'] ?? ''));
                 if (!in_array($type, self::TYPES, true) || !in_array($company, self::COMPANIES, true)) {
                     continue;
                 }

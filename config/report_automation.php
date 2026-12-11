@@ -52,10 +52,6 @@ return [
         'maximum_backups_per_workbook' => (int) env('REPORT_AUTOMATION_MAXIMUM_BACKUPS', 20),
     ],
 
-    'company_aliases' => [
-        'WAHA' => 'WOC',
-    ],
-
     'pipelines' => [
         'drilling' => [
             'AGOCO' => [

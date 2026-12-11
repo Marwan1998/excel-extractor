@@ -2,6 +2,7 @@
 
 namespace App\Services\Pdf;
 
+use App\Services\CompanyNames;
 use App\Services\ReportAutomation\ReportDateParser;
 use Carbon\Carbon;
 use DOMDocument;
@@ -847,33 +848,9 @@ class NOCWellExtractor
     private function normalizeCompanyName(string $value, bool $allowUnmapped = true): ?string
     {
         $sourceName = trim((string) preg_replace('/^\s*\d+\s+/', '', $value));
-        $key = strtoupper(trim((string) preg_replace('/[^A-Za-z0-9]+/', ' ', $sourceName)));
-        $key = preg_replace('/\s+/', ' ', $key);
-
-        $companies = [
-            'AKAKUS OIL OPERATIONS' => 'AKAKUS Oil Operations',
-            'ARABIAN GULF OIL COMPANY' => 'AGOCO',
-            'HAROUGE OIL OPERATIONS' => 'HOO',
-            'HAROUGE OIL COMPANY' => 'HOO',
-            'SARIR OIL OPERATIONS' => 'SOO',
-            'SARIR OIL OPERATION' => 'SOO',
-            'SARIR OIL OPERATION B V' => 'SOO',
-            'SIRTE OIL COMPANY' => 'Sirte Oil Company',
-            'WAHA OIL COMPANY' => 'Waha Oil Company',
-            'ZUEITINA OIL COMPANY' => 'ZOC',
-            'MELLITAH OIL AND GAS' => 'MOG',
-            'MELLITAH OIL GAS' => 'MOG',
-            'REPSOL EXP MURZUQ S A' => 'Repsol Exp. Murzuq S.A',
-            'ZALLAF CO' => 'Zallaf Oil and Gas',
-            'ENI NORTH AFRICA BP' => 'ENI North Africa & BP',
-            'ENI NORTH AFRICA' => 'ENI North Africa',
-            'SIPEX SONATRACH' => 'SIPEX (Sonatrach)',
-            'SIPEX' => 'SIPEX (Sonatrach)',
-            'ARKENU' => 'ARKENU',
-        ];
-
-        if (isset($companies[$key])) {
-            return $companies[$key];
+        $company = CompanyNames::display($sourceName);
+        if ($company !== null) {
+            return $company;
         }
 
         if (

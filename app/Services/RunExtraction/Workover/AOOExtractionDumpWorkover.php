@@ -2,6 +2,7 @@
 
 namespace App\Services\RunExtraction\Workover;
 
+use App\Services\CompanyNames;
 use App\Services\Pdf\AOOWellExtractorWorkover;
 use App\Services\RunExtraction\ExtractionDumpWorkover;
 
@@ -14,7 +15,7 @@ class AOOExtractionDumpWorkover extends ExtractionDumpWorkover
     public function __construct()
     {
         $this->extractorClass = AOOWellExtractorWorkover::class;
-        $this->companyName = 'AKAKUS Oil Operations';
+        $this->companyName = CompanyNames::displayForCode('AOO');
         $this->excelDBFileStoragePathName = (string) config('report_automation.workbooks.workover', 'storage/app/DWR.xlsx');
     }
 

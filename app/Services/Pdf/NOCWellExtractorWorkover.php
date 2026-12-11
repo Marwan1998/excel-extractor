@@ -2,6 +2,7 @@
 
 namespace App\Services\Pdf;
 
+use App\Services\CompanyNames;
 use Carbon\Carbon;
 use DOMDocument;
 use DOMElement;
@@ -573,7 +574,10 @@ class NOCWellExtractorWorkover
             }
 
             $company = $this->normalizeCompanyName($text, false);
-            if ($company !== null && ($inRemarks || in_array($company, ['Harouge Oil Operations', 'MOG'], true))) {
+            if ($company !== null && ($inRemarks || in_array($company, [
+                CompanyNames::displayForCode('HOO'),
+                CompanyNames::displayForCode('MOG'),
+            ], true))) {
                 if ($current !== null && $currentCompany !== null) {
                     $entries[] = ['company' => $currentCompany, 'text' => $current];
                     $current = null;
@@ -633,7 +637,7 @@ class NOCWellExtractorWorkover
         $well = null;
         $rig = null;
         $tail = null;
-        if ($company === 'MOG' && preg_match('/^(?:NWD\s*\d+|RIGLESS)$/i', $parts[1] ?? '')) {
+        if ($company === CompanyNames::displayForCode('MOG') && preg_match('/^(?:NWD\s*\d+|RIGLESS)$/i', $parts[1] ?? '')) {
             $field = $parts[0];
             $rig = $parts[1];
             $well = $parts[2] ?? null;
@@ -642,7 +646,7 @@ class NOCWellExtractorWorkover
                 $well .= '/'.$match[1];
                 $tail = $match[2];
             }
-        } elseif ($company === 'MOG' && count($parts) === 3) {
+        } elseif ($company === CompanyNames::displayForCode('MOG') && count($parts) === 3) {
             $field = $parts[0];
             $well = $parts[1];
             $tail = $parts[2];
@@ -691,30 +695,9 @@ class NOCWellExtractorWorkover
     private function normalizeCompanyName(string $value, bool $allowUnmapped = true): ?string
     {
         $source = trim((string) preg_replace('/^\s*\d+\s+/', '', $value));
-        $key = strtoupper(trim((string) preg_replace('/[^A-Za-z0-9]+/', ' ', $source)));
-        $key = preg_replace('/\s+/', ' ', $key);
-        $companies = [
-            'AKAKUS OIL OPERATIONS' => 'AKAKUS Oil Operations',
-            'ARABIAN GULF OIL COMPANY' => 'AGOCO',
-            'HAROUGE OIL OPERATIONS' => 'Harouge Oil Operations',
-            'HAROUGE OIL COMPANY' => 'Harouge Oil Operations',
-            'HOO' => 'Harouge Oil Operations',
-            'SARIR OIL OPERATIONS' => 'SOO',
-            'SARIR OIL OPERATION' => 'SOO',
-            'SARIR OIL OPERATION B V' => 'SOO',
-            'SIRTE OIL COMPANY' => 'Sirte Oil Company',
-            'WAHA OIL COMPANY' => 'WAHA Oil Company',
-            'ZUEITINA OIL COMPANY' => 'ZOC',
-            'MELLITAH OIL AND GAS' => 'MOG',
-            'MELLITAH OIL GAS' => 'MOG',
-            'MELLITAH OIL GAS B V LIBYAN BRANCH' => 'MOG',
-            'MELLITAH OIL GAS COMPANY' => 'MOG',
-            'AKAKUS OIL' => 'AKAKUS Oil Operations',
-            'ARABIAN GULF OIL' => 'AGOCO',
-            'ZUEITINA OIL' => 'ZOC',
-        ];
-        if (isset($companies[$key])) {
-            return $companies[$key];
+        $company = CompanyNames::display($source);
+        if ($company !== null) {
+            return $company;
         }
         if ($allowUnmapped && mb_strlen($source) <= 100 && preg_match('/\b(?:OIL|GAS)\b/i', $source)) {
             return $this->cleanText($source);

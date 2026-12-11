@@ -2,6 +2,7 @@
 
 namespace App\Services\ReportAutomation;
 
+use App\Services\CompanyNames;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -17,8 +18,7 @@ class ReportPipelineRegistry
     public function resolve(string $reportType, string $companyFolder): array
     {
         $reportType = strtolower(trim($reportType));
-        $company = strtoupper(trim($companyFolder));
-        $company = $this->configuration['company_aliases'][$company] ?? $company;
+        $company = CompanyNames::folderCode($companyFolder);
         $pipeline = $this->configuration['pipelines'][$reportType][$company] ?? null;
 
         if (!is_array($pipeline)) {

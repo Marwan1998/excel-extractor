@@ -2,6 +2,7 @@
 
 namespace App\Services\RunExtraction;
 
+use App\Services\CompanyNames;
 use App\Services\Pdf\AOOWellExtractor;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use App\Services\RunExtraction\ExtractionDump;
@@ -13,7 +14,7 @@ class AOOExtractionDump extends ExtractionDump
     public function __construct()
     {
         $this->extractorClass = AOOWellExtractor::class;
-        $this->companyName = 'AKAKUS Oil Operations';
+        $this->companyName = CompanyNames::displayForCode('AOO');
         $this->excelDBFileStoragePathName = (string) config('report_automation.workbooks.drilling', 'storage/app/DDR.xlsx');
     }
 

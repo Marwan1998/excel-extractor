@@ -1,0 +1,68 @@
+<?php
+
+// Edit display names here to change future workbook output. Aliases are the
+// punctuation-free, uppercase forms used in source reports and workbooks.
+return [
+    'display' => [
+        'AOO' => 'AKAKUS Oil Operations',
+        'AGOCO' => 'AGOCO',
+        'HOO' => 'HOO',
+        'SOO' => 'SOO',
+        'SOC' => 'Sirte Oil Company',
+        'WOC' => 'Waha Oil Company',
+        'ZOC' => 'ZOC',
+        'MOG' => 'MOG',
+        'REPSOL' => 'Repsol Exp. Murzuq S.A',
+        'ZALLAF' => 'Zallaf Oil and Gas',
+        'ENI_BP' => 'ENI North Africa & BP',
+        'ENI' => 'ENI North Africa',
+        'SIPEX' => 'SIPEX (Sonatrach)',
+        'ARKENU' => 'ARKENU',
+    ],
+
+    'aliases' => [
+        'AOO' => 'AOO',
+        'AKAKUS OIL OPERATIONS' => 'AOO',
+        'AKAKUS OIL' => 'AOO',
+        'AGOCO' => 'AGOCO',
+        'ARABIAN GULF OIL COMPANY' => 'AGOCO',
+        'ARABIAN GULF OIL' => 'AGOCO',
+        'HOO' => 'HOO',
+        'HAROUGE OIL OPERATIONS' => 'HOO',
+        'HAROUGE OIL COMPANY' => 'HOO',
+        'SOO' => 'SOO',
+        'SARIR OIL OPERATIONS' => 'SOO',
+        'SARIR OIL OPERATION' => 'SOO',
+        'SARIR OIL OPERATION B V' => 'SOO',
+        'SOC' => 'SOC',
+        'SIRTE OIL COMPANY' => 'SOC',
+        'WOC' => 'WOC',
+        'WAHA' => 'WOC',
+        'WAHA OIL COMPANY' => 'WOC',
+        'ZOC' => 'ZOC',
+        'ZUEITINA OIL COMPANY' => 'ZOC',
+        'ZUEITINA OIL' => 'ZOC',
+        'MOG' => 'MOG',
+        'MELLITAH OIL AND GAS' => 'MOG',
+        'MELLITAH OIL GAS' => 'MOG',
+        'MELLITAH OIL GAS B V LIBYAN BRANCH' => 'MOG',
+        'MELLITAH OIL GAS COMPANY' => 'MOG',
+        'REPSOL' => 'REPSOL',
+        'REPSOL EXP MURZUQ S A' => 'REPSOL',
+        'ZALLAF' => 'ZALLAF',
+        'ZALLAF CO' => 'ZALLAF',
+        'ZALLAF OIL AND GAS' => 'ZALLAF',
+        'ENI BP' => 'ENI_BP',
+        'ENI NORTH AFRICA BP' => 'ENI_BP',
+        'ENI' => 'ENI',
+        'ENI NORTH AFRICA' => 'ENI',
+        'SIPEX' => 'SIPEX',
+        'SIPEX SONATRACH' => 'SIPEX',
+        'ARKENU' => 'ARKENU',
+    ],
+
+    // Folder names are pipeline identifiers, not workbook display names.
+    'folder_aliases' => [
+        'WAHA' => 'WOC',
+    ],
+];

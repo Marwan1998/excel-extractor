@@ -2,6 +2,7 @@
 
 namespace App\Services\ReportAutomation;
 
+use App\Services\CompanyNames;
 use App\Services\RunExtraction\ResolvesWorkbookPath;
 use DateTimeImmutable;
 use DateTimeInterface;
@@ -20,17 +21,7 @@ class WorkbookReportPresence
         'workover' => ['company' => 'B', 'date' => 'A'],
     ];
 
-    private const COMPANY_NAMES = [
-        'AGOCO' => 'AGOCO',
-        'ARABIAN GULF OIL COMPANY' => 'AGOCO',
-        'AOO' => 'AOO',
-        'AKAKUS OIL OPERATIONS' => 'AOO',
-        'SOC' => 'SOC',
-        'SIRTE OIL COMPANY' => 'SOC',
-        'WOC' => 'WOC',
-        'WAHA' => 'WOC',
-        'WAHA OIL COMPANY' => 'WOC',
-    ];
+    private const COMPANIES = ['AGOCO', 'AOO', 'SOC', 'WOC'];
 
     public function read(array $types): array
     {
@@ -134,9 +125,9 @@ class WorkbookReportPresence
 
     private function companyCode($value): ?string
     {
-        $name = strtoupper(preg_replace('/\s+/', ' ', trim((string) $value)));
+        $code = CompanyNames::code((string) $value);
 
-        return self::COMPANY_NAMES[$name] ?? null;
+        return in_array($code, self::COMPANIES, true) ? $code : null;
     }
 
     private function dateKey($value): ?string

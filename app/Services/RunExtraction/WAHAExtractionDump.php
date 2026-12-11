@@ -2,6 +2,7 @@
 
 namespace App\Services\RunExtraction;
 
+use App\Services\CompanyNames;
 use App\Services\Excel\WAHAWellExtractor;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use App\Services\RunExtraction\ExtractionDump;
@@ -13,7 +14,7 @@ class WAHAExtractionDump extends ExtractionDump
     public function __construct()
     {
         $this->extractorClass = WAHAWellExtractor::class;
-        $this->companyName = 'Waha Oil Company';
+        $this->companyName = CompanyNames::displayForCode('WOC');
         $this->excelDBFileStoragePathName = (string) config('report_automation.workbooks.drilling', 'storage/app/DDR.xlsx');
     }
 

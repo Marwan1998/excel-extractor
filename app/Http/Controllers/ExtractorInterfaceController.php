@@ -44,13 +44,22 @@ use App\Services\RunExtraction\Workover\AOOExtractionDumpWorkover;
 // Workover - NOC consolidated report
 use App\Services\Pdf\NOCWellExtractorWorkover;
 use App\Services\RunExtraction\Workover\NOCExtractionDumpWorkover;
+use App\Services\CompanyNames;
 
 
 class ExtractorInterfaceController extends AppBaseController
 {
     public function create()
     {
-        $companies = [null => 'Please Select', 'noc' => 'NOC Consolidated Report', 'soc' => 'Sirte Oil Company', 'agoco' => 'AGOCO', 'waha' => 'WAHA Oil Company', 'aoo' => 'Akakus', 'waha_xlsx' => 'WAHA Oil Company - Excel converted'];
+        $companies = [
+            null => 'Please Select',
+            'noc' => 'NOC Consolidated Report',
+            'soc' => CompanyNames::displayForCode('SOC'),
+            'agoco' => CompanyNames::displayForCode('AGOCO'),
+            'waha' => CompanyNames::displayForCode('WOC'),
+            'aoo' => CompanyNames::displayForCode('AOO'),
+            'waha_xlsx' => CompanyNames::displayForCode('WOC') . ' - Excel converted',
+        ];
 
         return view('extractor_interfaces.create')->with('companies', $companies);
     }

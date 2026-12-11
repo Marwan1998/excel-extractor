@@ -2,6 +2,7 @@
 
 namespace App\Services\RunExtraction\Workover;
 
+use App\Services\CompanyNames;
 use App\Services\RunExtraction\ExpandsExcelTable;
 use App\Services\RunExtraction\ResolvesWorkbookPath;
 use App\Services\Word\SOCWellExtractorWorkover;
@@ -20,7 +21,7 @@ class SOCExtractionDumpWorkover
     public function __construct()
     {
         $this->extractorClass = SOCWellExtractorWorkover::class;
-        $this->companyName = 'Sirte Oil Company';
+        $this->companyName = CompanyNames::displayForCode('SOC');
         $this->excelDBFileStoragePathName = (string) config('report_automation.workbooks.workover', 'storage/app/DWR.xlsx');
     }
 
